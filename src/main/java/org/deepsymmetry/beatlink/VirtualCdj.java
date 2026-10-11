@@ -37,6 +37,11 @@ public class VirtualCdj extends LifecycleParticipant {
     private static final Logger logger = LoggerFactory.getLogger(VirtualCdj.class);
 
     /**
+     * The device name reported by the AlphaTheta XDJ-AZ, which needs the same rekordbox-proxying compatibility
+     * mode as the Opus Quad in order to receive player status.
+     */
+
+    /**
      * The port to which other devices will send status update messages.
      */
     @API(status = API.Status.STABLE)
@@ -1153,28 +1158,28 @@ public class VirtualCdj extends LifecycleParticipant {
                     return false;
                 }
 
-                // See if there is an Opus Quad on the network, which means we need to be in one of the limited compatibility modes.
+                // See if there is an Opus Quad (or an XDJ-AZ) on the network, which means we need to be in one of the
+                // limited compatibility modes. The XDJ-AZ assigns us a player number as a mixer but never sends CDJ status
+                // packets to an ordinary virtual player; posing as rekordbox makes it send full status for all decks.
                 for (DeviceAnnouncement device : DeviceFinder.getInstance().getCurrentDevices()) {
-                    if (device.isOpusQuad) {
-                        if (OpusProvider.getInstance().usingDeviceLibraryPlus()) {
-                            logger.info("In Opus Quad SQLite mode. Not starting VirtualRekordbox. Starting OpusProvider.");
-                            proxyingForVirtualRekordbox.set(false);
-                            inOpusQuadSQLiteMode.set(true);
-                            OpusProvider.getInstance().start();
-                            return createVirtualCdj();
-                        } else {
-                            logger.info("In Opus Quad rekordbox lighting mode. Not starting VirtualCdj. Starting VirtualRekordbox.");
-                            proxyingForVirtualRekordbox.set(true);
-                            inOpusQuadSQLiteMode.set(false);
-                            VirtualRekordbox.getInstance().addLifecycleListener(virtualRekordboxLifecycleListener);
-                            boolean success = VirtualRekordbox.getInstance().start();
-                            if (success) {
-                                // Copy values from VirtualRekordbox that we depend on for various internal calculations.
-                                matchedAddress = VirtualRekordbox.getInstance().getMatchedAddress();
-                                matchingInterfaces = VirtualRekordbox.getInstance().getMatchingInterfaces();
-                            }
-                          return success;
+                    if (device.isOpusQuad && OpusProvider.getInstance().usingDeviceLibraryPlus()) {
+                        logger.info("In Opus Quad SQLite mode. Not starting VirtualRekordbox. Starting OpusProvider.");
+                        proxyingForVirtualRekordbox.set(false);
+                        inOpusQuadSQLiteMode.set(true);
+                        OpusProvider.getInstance().start();
+                        return createVirtualCdj();
+                    } else if (device.isOpusQuad || device.isXdjAz) {
+                        logger.info("In {} rekordbox lighting mode. Not starting VirtualCdj. Starting VirtualRekordbox.", device.getDeviceName());
+                        proxyingForVirtualRekordbox.set(true);
+                        inOpusQuadSQLiteMode.set(false);
+                        VirtualRekordbox.getInstance().addLifecycleListener(virtualRekordboxLifecycleListener);
+                        boolean success = VirtualRekordbox.getInstance().start();
+                        if (success) {
+                            // Copy values from VirtualRekordbox that we depend on for various internal calculations.
+                            matchedAddress = VirtualRekordbox.getInstance().getMatchedAddress();
+                            matchingInterfaces = VirtualRekordbox.getInstance().getMatchingInterfaces();
                         }
+                        return success;
                     }
                 }
 
